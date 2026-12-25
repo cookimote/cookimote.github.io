@@ -1,0 +1,31 @@
+# Builds the little page from https://github.com/ngbsta/cookimote (folder door/) and puts it here, where GitHub Pages serves it.
+# It needs no key: it reads a public repository and writes only to this one. Nothing here is changed by hand.
+name: Page
+on:
+  push:
+    paths: [".github/workflows/page.yml"]
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: page
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: ngbsta/cookimote, ref: main, path: source, persist-credentials: false }
+      - run: |
+          from=$(git -C source rev-parse --short HEAD); python3 source/door/build.py /tmp/page; rm -rf source
+          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github ! -name README.md -exec rm -rf {} +
+          cp -r /tmp/page/. .; touch .nojekyll; git add -A
+          git diff --cached --quiet || { git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "The little page of $from"; git push -q; }
+      # Whoever can change this page can use the PCs behind it, so what is online has to be exactly what was built here.
+      - run: |
+          for i in $(seq 60); do
+            bad=0; for f in index.html door.js sw.js manifest.webmanifest; do curl -fsS "https://cookimote.github.io/$f?$i" | cmp -s - "/tmp/page/$f" || bad=1; done
+            [ $bad = 0 ] && echo "online, and the same" && exit 0; sleep 10
+          done; echo "what is online is not what was built"; exit 1
